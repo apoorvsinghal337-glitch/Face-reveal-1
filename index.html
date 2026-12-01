@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Particle Portrait</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #06060a;
+      overflow: hidden;
+      font-family: 'Segoe UI', Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+  // ==========================================
+  // 1. SETTINGS (YAHAN NAAM / IMAGE CHANGE KAREIN)
+  // ==========================================
+  const CONFIG = {
+    imagePath: '1000353653.jpg', // GitHub repo mein aapki image file ka naam
+    displayName: 'MANVI',        // Neeche jo naam dikhana ho (agar koi aur naam chahiye toh yahan likhein)
+    dotSpacing: 6,               // 5-7 best hai (kam number = zyada dense dots)
+    contrastBoost: 1.45          // Chehre ke features aur shading ko ubharne ke liye
+  };
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  let W = canvas.width = window.innerWidth;
+  let H = canvas.height = window.innerHeight;
+
+  window.addEventListener('resize', () => {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  });
+
+  // ==========================================
+  // 2. NIGHT CITY SKYLINE
+  // ==========================================
+  const buildings = [];
+  function generateSkyline() {
+    buildings.length = 0;
+    let x = 0;
+    while (x < W + 60) {
+      const bw = 28 + Math.random() * 45;
+      const bh = 45 + Math.random() * 110;
+      const windows = [];
+      for (let wy = 12; wy < bh - 12; wy += 14) {
+        for (let wx = 6; wx < bw - 8; wx += 10) {
+          if (Math.random() > 0.65) {
+            windows.push({ wx, wy, lit: Math.random() > 0.3 });
+          }
+        }
+      }
+      buildings.push({ x, w: bw, h: bh, windows });
+      x += bw + 2;
+    }
+  }
+  generateSkyline();
+  window.addEventListener('resize', generateSkyline);
+
+  function drawSkyline() {
+    for (const b of buildings) {
+      const top = H - b.h;
+      ctx.fillStyle = '#0d0e15';
+      ctx.fillRect(b.x, top, b.w, b.h);
+      for (const win of b.windows) {
+        ctx.fillStyle = win.lit ? 'rgba(255, 230, 170, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+        ctx.fillRect(b.x + win.wx, top + win.wy, 4, 6);
+      }
+    }
+  }
+
+  // ==========================================
+  // 3. CORNER FIREWORKS
+  // ==========================================
+  const fireworks = [];
+  function spawnFirework() {
+    const fx = W * (0.12 + Math.random() * 0.22);
+    const fy = H * (0.14 + Math.random() * 0.22);
+    const hue = Math.random() > 0.5 ? 115 : 42;
+    const sparks = [];
+    const count = 28;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count;
+      const speed = 0.8 + Math.random() * 1.4;
+      sparks.push({
+        x: fx,
+        y: fy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1,
+        hue
+      });
+    }
+    fireworks.push(sparks);
+  }
+
+  function updateAndDrawFireworks() {
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      const sparks = fireworks[i];
+      let alive = false;
+      for (const s of sparks) {
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vy += 0.015;
+        s.alpha -= 0.018;
+        if (s.alpha > 0) {
+          alive = true;
+          ctx.fillStyle = `hsla(${s.hue}, 85%, 68%, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (!alive) fireworks.splice(i, 1);
+    }
+  }
+
+  // ==========================================
+  // 4. IMAGE + NAME DOTS EXTRACTION
+  // ==========================================
+  function extractTargets(img) {
+    // Side black bars detect karke actual photo area nikalna
+    const tempCanvas = document.createElement('canvas');
+    const tctx = tempCanvas.getContext('2d');
+    tempCanvas.width = img.width;
+    tempCanvas.height = img.height;
+    tctx.drawImage(img, 0, 0);
+    const raw = tctx.getImageData(0, 0, img.width, img.height).data;
+
+    let left = 0;
+    let right = img.width - 1;
+    const midY = Math.floor(img.height * 0.5);
+
+    while (left < img.width * 0.35) {
+      const idx = (midY * img.width + left) * 4;
+      if (raw[idx] + raw[idx + 1] + raw[idx + 2] > 25) break;
+      left++;
+    }
+    while (right > img.width * 0.65) {
+      const idx = (midY * img.width + right) * 4;
+      if (raw[idx] + raw[idx + 1] + raw[idx + 2] > 25) break;
+      right--;
+    }
+
+    const cropW = Math.max(50, right - left + 1);
+    const cropH = img.height;
+
+    const off = document.createElement('canvas');
+    const octx = off.getContext('2d');
+
+    const maxPortraitH = Math.min(H * 0.56, 460);
+    const aspect = cropW / cropH;
+    const drawH = maxPortraitH;
+    const drawW = drawH * aspect;
+
+    off.width = Math.max(drawW + 140, 440);
+    off.height = drawH + 130;
+
+    // Cropped portrait draw karein
+    const imgX = (off.width - drawW) / 2;
+    const imgY = 8;
+    octx.drawImage(img, left, 0, cropW, cropH, imgX, imgY, drawW, drawH);
+
+    // Neeche Name draw karein
+    const fontSize = Math.max(26, Math.min(44, off.width * 0.095));
+    octx.font = `900 ${fontSize}px "Arial Black", Impact, sans-serif`;
+    octx.textAlign = 'center';
+    octx.fillStyle = '#ffffff';
+    octx.fillText(CONFIG.displayName.toUpperCase(), off.width / 2, drawH + fontSize + 18);
+
+    const data = octx.getImageData(0, 0, off.width, off.height).data;
+    const targets = [];
+    const step = CONFIG.dotSpacing;
+
+    const offsetX = W / 2 - off.width / 2;
+    const offsetY = H / 2 - off.height / 2 - 12;
+
+    for (let y = 0; y < off.height; y += step) {
+      for (let x = 0; x < off.width; x += step) {
+        const idx = (Math.floor(y) * off.width + Math.floor(x)) * 4;
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2], a = data[idx + 3];
+        if (a < 128) continue;
+
+        let lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        // Contrast adjust taaki face aur features clearly dots mein aayein
+        lum = Math.max(0, Math.min(255, ((lum - 128) * CONFIG.contrastBoost) + 128));
+
+        if (lum > 45) {
+          const norm = lum / 255;
+          targets.push({
+            tx: offsetX + x,
+            ty: offsetY + y,
+            size: 0.75 + norm * 1.85,
+            alpha: 0.35 + norm * 0.65
+          });
+        }
+      }
+    }
+    return targets;
+  }
+
+  // ==========================================
+  // 5. PARTICLE ANIMATION
+  // ==========================================
+  let particles = [];
+  let startTime = null;
+  let lastFirework = 0;
+
+  function initParticles(targets) {
+    const total = targets.length;
+    const sphereRadius = Math.min(W, H) * 0.23;
+
+    particles = targets.map((t, i) => {
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / total);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+
+      return {
+        x: W * 0.15 + Math.random() * W * 0.7,
+        y: H + Math.random() * 250,
+        sx: sphereRadius * Math.sin(phi) * Math.cos(theta),
+        sy: sphereRadius * Math.cos(phi),
+        sz: sphereRadius * Math.sin(phi) * Math.sin(theta),
+        tx: t.tx,
+        ty: t.ty,
+        size: t.size,
+        alpha: t.alpha
+      };
+    });
+  }
+
+  function render(timestamp) {
+    if (!startTime) startTime = timestamp;
+    const elapsed = (timestamp - startTime) / 1000;
+
+    ctx.fillStyle = '#06060a';
+    ctx.fillRect(0, 0, W, H);
+
+    drawSkyline();
+
+    if (elapsed > 7.5 && timestamp - lastFirework > 1600) {
+      spawnFirework();
+      lastFirework = timestamp;
+    }
+    updateAndDrawFireworks();
+
+    const cx = W / 2;
+    const cy = H / 2 - 20;
+    const rotY = elapsed * 1.35;
+    const cosY = Math.cos(rotY);
+    const sinY = Math.sin(rotY);
+
+    for (const p of particles) {
+      const rx = p.sx * cosY - p.sz * sinY;
+      const rz = p.sx * sinY + p.sz * cosY;
+      const perspective = 420 / (420 + rz);
+      const sphereX = cx + rx * perspective;
+      const sphereY = cy + p.sy * perspective;
+
+      let drawSize = p.size;
+      let drawAlpha = p.alpha;
+
+      if (elapsed < 4.5) {
+        p.x += (sphereX - p.x) * 0.055;
+        p.y += (sphereY - p.y) * 0.055;
+        drawSize = Math.max(0.8, 1.5 * perspective);
+        drawAlpha = Math.max(0.25, 0.85 * perspective);
+      } else {
+        p.x += (p.tx - p.x) * 0.065;
+        p.y += (p.ty - p.y) * 0.065;
+      }
+
+      ctx.fillStyle = `rgba(242, 236, 230, ${drawAlpha})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, drawSize, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.src = CONFIG.imagePath;
+
+  img.onload = () => {
+    const targets = extractTargets(img);
+    initParticles(targets);
+    requestAnimationFrame(render);
+  };
+
+  img.onerror = () => {
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Image "${CONFIG.imagePath}" nahi mili. Repo mein same naam se upload karein.`, W / 2, H / 2);
+  };
+</script>
+</body>
+</html>
